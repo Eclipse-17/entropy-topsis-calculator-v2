@@ -228,7 +228,6 @@ export default function InputData() {
             </table>
           </div>
           </>
-          </div>
         )}
       </section>
 
