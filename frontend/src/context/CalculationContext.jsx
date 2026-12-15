@@ -83,7 +83,7 @@ export function CalculationProvider({ children }) {
         setError(null);
         setResult(null);
         setResultPayload(null);
-        updateForm(createForm({
+        const loadedForm = createForm({
           datasetName: data.dataset_name,
           alternatives: data.alternatives,
           criteria: data.criteria.map((criterion) => ({
@@ -93,7 +93,9 @@ export function CalculationProvider({ children }) {
             enabled: criterion.enabled,
           })),
           values: data.matrix.map((row) => row.map((value) => String(value ?? ''))),
-        }));
+        });
+        updateForm(loadedForm);
+        return loadedForm;
       },
       importFromFile: async (file) => {
         const data = await api.importFile(file);
@@ -114,14 +116,14 @@ export function CalculationProvider({ children }) {
   );
 
   /** Jalankan perhitungan ke backend. Mengembalikan true jika sukses. */
-  const runCalculation = useCallback(async () => {
+  const runCalculation = useCallback(async (formToCalculate = form) => {
     setAttempted(true);
-    const check = validateForm(form);
+    const check = validateForm(formToCalculate);
     if (!check.ok) {
       setError({ name: 'ClientValidation', messages: check.messages });
       return false;
     }
-    const payload = buildPayload(form);
+    const payload = buildPayload(formToCalculate);
     const id = ++requestId.current;
     setLoading(true);
     setError(null);

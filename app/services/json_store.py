@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from app.errors import AuthError
 
@@ -90,6 +91,36 @@ async def create_json(blob_path: str, local_path: Path, value: dict[str, Any]) -
             return False
 
     return await asyncio.to_thread(write_exclusive)
+
+
+async def update_json(blob_path: str, local_path: Path, value: dict[str, Any]) -> None:
+    encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if blob_enabled():
+        blob = blob_sdk()
+        await blob.put_blob(
+            blob_path,
+            encoded,
+            access="private",
+            allow_overwrite=True,
+            content_type="application/json",
+            cache_control_max_age=0,
+        )
+        return
+
+    _ensure_storage_configured()
+
+    def replace_file() -> None:
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = local_path.with_name(f".{local_path.name}.{uuid4().hex}.tmp")
+        try:
+            with temporary_path.open("x", encoding="utf-8") as data_file:
+                data_file.write(encoded.decode("utf-8"))
+            os.replace(temporary_path, local_path)
+        finally:
+            if temporary_path.exists():
+                temporary_path.unlink()
+
+    await asyncio.to_thread(replace_file)
 
 
 async def list_json_records(blob_prefix: str, local_root: Path, local_pattern: str) -> list[dict[str, Any]]:

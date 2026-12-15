@@ -79,6 +79,8 @@ Mode ini hanya untuk pengembangan. Jalankan backend dari root dengan `python mai
 | POST | `/api/auth/logout` | Mengakhiri sesi |
 | GET | `/api/questionnaires` | Daftar kuesioner milik pengguna saat ini |
 | POST | `/api/questionnaires` | Membuat kuesioner |
+| GET | `/api/questionnaires/{id}` | Membaca detail kuesioner milik pengguna saat ini |
+| PUT | `/api/questionnaires/{id}` | Mengedit kuesioner milik pengguna saat ini |
 | GET | `/api/questionnaires/{id}/input-matrix` | Membaca respons sebagai matriks (pemilik; minimal 2 respons) |
 | GET | `/api/public/questionnaires/{id}` | Membaca formulir kuesioner publik |
 | POST | `/api/public/questionnaires/{id}/responses` | Mengirim jawaban tanpa akun |
@@ -88,7 +90,7 @@ Mode ini hanya untuk pengembangan. Jalankan backend dari root dengan `python mai
 | POST | `/api/v1/import` | Membaca CSV/XLSX |
 | POST | `/api/v1/import-url` | Mengimpor CSV/Google Sheets publik |
 
-Tautan publik berbentuk `/survey/{id}`. Setiap kiriman menjadi satu alternatif, termasuk jika beberapa responden memakai nama laptop yang sama. Pertanyaan teks tetap ditampilkan dalam matriks tetapi dikecualikan dari kalkulasi; pertanyaan angka dan pilihan bernilai dapat dihitung setelah tersedia minimal dua respons. Ukuran matriks mengikuti `MAX_ALTERNATIVES` (default 200) dan `MAX_CRITERIA` (default 50); batas ini dapat diatur melalui environment variable.
+Tautan publik berbentuk `/survey/{id}`. Kuesioner harus memiliki tepat satu pertanyaan teks yang ditandai sebagai nama alternatif dan minimal satu pertanyaan angka/pilihan yang dicentang sebagai kriteria. Pertanyaan tambahan yang tidak menjadi kriteria tetap disimpan bersama respons, tetapi tidak masuk ke matriks perhitungan. Setiap kiriman menjadi satu alternatif, termasuk jika beberapa responden memakai nama laptop yang sama. Setelah ada respons, judul dan isi pertanyaan masih dapat diedit, tetapi jenis jawaban, peran, serta susunan pertanyaan dikunci agar jawaban lama tetap cocok. Membuka Input Data dari daftar kuesioner memuat matriks dan langsung menjalankan Entropy-TOPSIS. Ukuran matriks mengikuti `MAX_ALTERNATIVES` (default 200) dan jumlah kriteria mengikuti `MAX_CRITERIA` (default 50); batas ini dapat diatur melalui environment variable.
 
 ## Pengujian
 

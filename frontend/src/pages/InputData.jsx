@@ -19,7 +19,10 @@ export default function InputData() {
   const questionnaireId = searchParams.get('questionnaireId');
   const { form, actions, validation, attempted, error, loading, runCalculation, clearError } = useCalculation();
   const fileRef = useRef(null);
-  const [questionnaireState, setQuestionnaireState] = useState({ loading: false, error: null, responseCount: 0 });
+  const runCalculationRef = useRef(runCalculation);
+  useEffect(() => { runCalculationRef.current = runCalculation; }, [runCalculation]);
+  const autoCalculationKey = useRef(null);
+  const [questionnaireState, setQuestionnaireState] = useState({ loading: false, error: null, responseCount: 0, autoCalculated: false });
   const [importState, setImportState] = useState({ busy: false, error: null, warnings: [] });
   const [urlState, setUrlState] = useState({ busy: false, url: '', alternativeCol: '', headerRow: '1', error: null, warnings: [], preview: null });
 
@@ -38,19 +41,28 @@ export default function InputData() {
 
   useEffect(() => {
     if (!questionnaireId) {
-      setQuestionnaireState({ loading: false, error: null, responseCount: 0 });
+      autoCalculationKey.current = null;
+      setQuestionnaireState({ loading: false, error: null, responseCount: 0, autoCalculated: false });
       return;
     }
+    if (autoCalculationKey.current === questionnaireId) return;
     let active = true;
-    setQuestionnaireState({ loading: true, error: null, responseCount: 0 });
+    setQuestionnaireState({ loading: true, error: null, responseCount: 0, autoCalculated: false });
     getQuestionnaireMatrix(questionnaireId)
-      .then((data) => {
+      .then(async (data) => {
         if (!active) return;
-        actions.loadQuestionnaireMatrix(data);
-        setQuestionnaireState({ loading: false, error: null, responseCount: data.response_count });
+        const loadedForm = actions.loadQuestionnaireMatrix(data);
+        autoCalculationKey.current = questionnaireId;
+        const calculated = await runCalculationRef.current(loadedForm);
+        if (active) setQuestionnaireState({
+          loading: false,
+          error: null,
+          responseCount: data.response_count,
+          autoCalculated: calculated,
+        });
       })
       .catch((requestError) => {
-        if (active) setQuestionnaireState({ loading: false, error: requestError.message, responseCount: 0 });
+        if (active) setQuestionnaireState({ loading: false, error: requestError.message, responseCount: 0, autoCalculated: false });
       });
     return () => { active = false; };
   }, [questionnaireId, actions]);
@@ -170,17 +182,22 @@ export default function InputData() {
             <Icon name="add_column_right" className="text-title-md text-violet-accent" />
             <span className="font-label text-label-lg">Tambah Kriteria</span>
           </button>
-          <button type="button" onClick={onCalculate} disabled={loading} aria-busy={loading} className={primaryBtn}>
+          <button type="button" onClick={onCalculate} disabled={loading || questionnaireState.loading} aria-busy={loading} className={primaryBtn}>
             <Icon name={loading ? 'progress_activity' : 'calculate'} className={`text-title-md ${loading ? 'et-spin' : ''}`} />
-            <span className="font-label text-label-lg">{loading ? 'Menghitung…' : 'Hitung Entropy & TOPSIS'}</span>
+            <span className="font-label text-label-lg">{loading ? 'Menghitung…' : questionnaireState.autoCalculated ? 'Hitung Ulang Entropy & TOPSIS' : 'Hitung Entropy & TOPSIS'}</span>
           </button>
         </div>
       </section>
 
       {/* Banner validasi / galat */}
       {banner}
-      {questionnaireState.loading && <p role="status" className="text-cyan-accent">Memuat respons kuesioner…</p>}
+      {questionnaireState.loading && <p role="status" className="text-cyan-accent">Memuat matriks dan menghitung Entropy-TOPSIS secara otomatis…</p>}
       {questionnaireState.error && <ErrorBanner messages={questionnaireState.error} title="Data kuesioner tidak dapat dimuat" />}
+      {questionnaireState.autoCalculated && (
+        <div role="status" className="p-gutter-md rounded-lg bg-benefit/10 border border-benefit/40 text-benefit">
+          Matriks kuesioner berhasil dimuat dan perhitungan Entropy-TOPSIS sudah selesai. <Link to="/results" className="underline font-label">Lihat hasil peringkat</Link>
+        </div>
+      )}
       {importState.error && <ErrorBanner messages={importState.error} title="Impor gagal" onDismiss={() => setImportState((s) => ({ ...s, error: null }))} />}
       {importState.warnings.length > 0 && (
         <WarningBanner>

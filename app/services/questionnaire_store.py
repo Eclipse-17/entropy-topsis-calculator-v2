@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from app.services.json_store import create_json, list_json_records, read_json
+from app.services.json_store import create_json, list_json_records, read_json, update_json
 
 
 def _root() -> Path:
@@ -23,6 +23,15 @@ def _definition_local_path(questionnaire_id: str) -> Path:
 async def save_definition(questionnaire: dict[str, Any]) -> bool:
     questionnaire_id = questionnaire["id"]
     return await create_json(
+        _definition_blob_path(questionnaire_id),
+        _definition_local_path(questionnaire_id),
+        questionnaire,
+    )
+
+
+async def update_definition(questionnaire: dict[str, Any]) -> None:
+    questionnaire_id = questionnaire["id"]
+    await update_json(
         _definition_blob_path(questionnaire_id),
         _definition_local_path(questionnaire_id),
         questionnaire,

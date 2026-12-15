@@ -76,6 +76,9 @@ export const logoutAccount = () => request('/api/auth/logout', { method: 'POST' 
 /** Endpoint kuesioner privat (pemilik) dan publik (responden). */
 export const getQuestionnaires = () => request('/api/questionnaires');
 export const createQuestionnaire = (payload) => request('/api/questionnaires', { method: 'POST', json: payload });
+export const getQuestionnaire = (id) => request(`/api/questionnaires/${encodeURIComponent(id)}`);
+export const updateQuestionnaire = (id, payload) =>
+  request(`/api/questionnaires/${encodeURIComponent(id)}`, { method: 'PUT', json: payload });
 export const getQuestionnaireMatrix = (id) => request(`/api/questionnaires/${encodeURIComponent(id)}/input-matrix`);
 export const getPublicQuestionnaire = (id) => request(`/api/public/questionnaires/${encodeURIComponent(id)}`);
 export const submitQuestionnaireResponse = (id, payload) =>
