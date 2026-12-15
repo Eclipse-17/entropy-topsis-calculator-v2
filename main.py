@@ -1,7 +1,13 @@
-import sys
-from pathlib import Path
-
-BACKEND_DIR = Path(__file__).resolve().parent / "backend"
-sys.path.insert(0, str(BACKEND_DIR))
+import os
 
 from app.main import app
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        app,
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=int(os.getenv("PORT", "8000")),
+    )

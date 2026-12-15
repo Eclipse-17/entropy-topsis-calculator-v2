@@ -3,7 +3,9 @@ import Icon from './Icon';
 
 export const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: 'space_dashboard', end: true },
+  { to: '/questionnaires', label: 'Kuesioner', icon: 'quiz' },
   { to: '/input', label: 'Input Data', icon: 'table_edit' },
+  { to: '/charts', label: 'Grafik', icon: 'insert_chart' },
   { to: '/entropy', label: 'Entropy', icon: 'functions' },
   { to: '/topsis', label: 'TOPSIS', icon: 'hub' },
   { to: '/results', label: 'Results', icon: 'leaderboard' },

@@ -9,6 +9,7 @@ import { useTheme } from '../hooks/useTheme';
 const PAGE_BACKGROUNDS = {
   '/': '/images/kos-building-day.jpg',
   '/input': '/images/kos-exterior-candidate-1.jpg',
+  '/charts': '/images/kos-results.jpg',
   '/entropy': '/images/kos-room-day.jpg',
   '/topsis': '/images/kos-results.jpg',
   '/results': '/images/kos-exterior-candidate-2.jpg',

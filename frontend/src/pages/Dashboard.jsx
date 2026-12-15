@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon';
+import { ErrorBanner } from '../components/Notices';
 import ResultCard from '../components/ResultCard';
 import { useCalculation } from '../context/CalculationContext';
+import { getQuestionnaires } from '../services/api';
 import { fmt } from '../utils/format';
 import { panel } from '../utils/styles';
 
@@ -30,11 +33,22 @@ const STEP_TONE = {
 
 export default function Dashboard() {
   const { form, result } = useCalculation();
+  const [questionnaires, setQuestionnaires] = useState([]);
+  const [questionnaireError, setQuestionnaireError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    getQuestionnaires()
+      .then((items) => { if (active) setQuestionnaires(items); })
+      .catch((error) => { if (active) setQuestionnaireError(error.message); });
+    return () => { active = false; };
+  }, []);
 
   // Dua kartu pertama mengikuti data yang sedang diisi; dua lainnya hanya terisi dari hasil backend.
   const m = form.alternatives.length;
-  const n = form.criteria.length;
-  const benefitCount = form.criteria.filter((c) => c.type === 'benefit').length;
+  const activeCriteria = form.criteria.filter((c) => c.enabled !== false && c.inputType !== 'text');
+  const n = activeCriteria.length;
+  const benefitCount = activeCriteria.filter((c) => c.type === 'benefit').length;
   const altNames = form.alternatives.map((a) => a.name.trim()).filter(Boolean);
   const altSub = altNames.length > 1 ? `${altNames[0]} s/d ${altNames[altNames.length - 1]}` : altNames[0] ?? '—';
 
@@ -142,6 +156,38 @@ export default function Dashboard() {
             sub={best ? best.alternative : 'Belum dihitung'}
           />
         </div>
+      </section>
+
+      <section className={`p-gutter-lg rounded-xl ${panel}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Kuesioner Saya</h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Kumpulkan respons dan gunakan sebagai matriks perhitungan.</p>
+          </div>
+          <Link to="/questionnaires" className="inline-flex items-center gap-2 text-cyan-accent font-label"><Icon name="quiz" />Kelola kuesioner</Link>
+        </div>
+        {questionnaireError ? <ErrorBanner messages={questionnaireError} title="Kuesioner tidak dapat dimuat" /> : questionnaires.length === 0 ? (
+          <p className="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Belum ada kuesioner. Buat satu untuk membagikan formulir kepada responden.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {questionnaires.slice(0, 4).map((questionnaire) => (
+              <article key={questionnaire.id} className="p-gutter-md rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-3">
+                <div>
+                  <h3 className="font-title text-title-md">{questionnaire.title}</h3>
+                  <p className="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{questionnaire.response_count} respons · {questionnaire.question_count} pertanyaan</p>
+                </div>
+                <div className="flex flex-wrap gap-3 text-body-sm">
+                  <Link to={`/survey/${questionnaire.id}`} target="_blank" rel="noreferrer" className="text-cyan-accent underline">Lihat tautan</Link>
+                  {questionnaire.can_import
+                    ? <Link to={`/input?questionnaireId=${questionnaire.id}`} className="text-cyan-accent underline">Buka Input Data</Link>
+                    : <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {questionnaire.response_count < 2 ? 'Perlu minimal 2 respons' : `Batas ${questionnaire.max_alternatives} respons`}
+                    </span>}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Visual Workflow & 3D Relationship Diagram */}

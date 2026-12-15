@@ -17,3 +17,13 @@ class CalculationError(Exception):
 
     def to_dict(self) -> dict[str, Any]:
         return {"error": {"code": self.code, "message": self.message, "details": self.details}}
+
+
+class AuthError(Exception):
+    """Kesalahan akun, sesi, atau penyimpanan privat."""
+
+    def __init__(self, status_code: int, code: str, message: str):
+        super().__init__(message)
+        self.status_code = status_code
+        self.code = code
+        self.message = message

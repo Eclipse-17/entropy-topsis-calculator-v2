@@ -5,17 +5,22 @@ import re
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, File, Form, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 
 from app.config import get_settings
 from app.errors import CalculationError
 from app.schemas.calculation import CalculationRequest, CalculationResponse, ErrorResponse, ImportResponse
 from app.services.calculation import calculate
+from app.services.auth import require_session_user
 from app.services.export_excel import build_excel
 from app.services.export_pdf import build_pdf
 from app.services.importer import fetch_table_url, parse_table, parse_url_table
 
-router = APIRouter(prefix="/api/v1", tags=["Perhitungan Entropy-TOPSIS"])
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["Perhitungan Entropy-TOPSIS"],
+    dependencies=[Depends(require_session_user)],
+)
 
 _ERRORS = {422: {"model": ErrorResponse, "description": "Data tidak valid atau kondisi matematis tidak terpenuhi"}}
 

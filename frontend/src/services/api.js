@@ -28,6 +28,7 @@ async function request(path, { method = 'GET', json, formData, expect = 'json' }
     response = await fetch(`${BASE_URL}${path}`, {
       method,
       signal: controller.signal,
+      credentials: 'include',
       headers: json !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: json !== undefined ? JSON.stringify(json) : formData,
     });
@@ -65,6 +66,20 @@ async function request(path, { method = 'GET', json, formData, expect = 'json' }
 
 /** GET /api/health */
 export const checkHealth = () => request('/api/health');
+
+/** Endpoints akun dan sesi */
+export const getCurrentUser = () => request('/api/auth/me');
+export const registerAccount = (payload) => request('/api/auth/register', { method: 'POST', json: payload });
+export const loginAccount = (payload) => request('/api/auth/login', { method: 'POST', json: payload });
+export const logoutAccount = () => request('/api/auth/logout', { method: 'POST' });
+
+/** Endpoint kuesioner privat (pemilik) dan publik (responden). */
+export const getQuestionnaires = () => request('/api/questionnaires');
+export const createQuestionnaire = (payload) => request('/api/questionnaires', { method: 'POST', json: payload });
+export const getQuestionnaireMatrix = (id) => request(`/api/questionnaires/${encodeURIComponent(id)}/input-matrix`);
+export const getPublicQuestionnaire = (id) => request(`/api/public/questionnaires/${encodeURIComponent(id)}`);
+export const submitQuestionnaireResponse = (id, payload) =>
+  request(`/api/public/questionnaires/${encodeURIComponent(id)}/responses`, { method: 'POST', json: payload });
 
 /** POST /api/v1/calculate → hasil lengkap Entropy + TOPSIS */
 export const calculate = (payload) => request('/api/v1/calculate', { method: 'POST', json: payload });

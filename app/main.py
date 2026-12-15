@@ -12,7 +12,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.errors import CalculationError
+from app.errors import AuthError, CalculationError
+from app.routes.questionnaires import private_router as questionnaire_router
+from app.routes.questionnaires import public_router as public_questionnaire_router
+from app.routes.auth import router as auth_router
 from app.routes.calculation import router as calculation_router
 from app.schemas.calculation import HealthResponse
 
@@ -42,7 +45,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_origin_regex=settings.cors_origin_regex,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
         expose_headers=["Content-Disposition"],
@@ -51,6 +54,13 @@ def create_app() -> FastAPI:
     @app.exception_handler(CalculationError)
     async def _calc_error(_: Request, exc: CalculationError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content=exc.to_dict())
+
+    @app.exception_handler(AuthError)
+    async def _auth_error(_: Request, exc: AuthError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"code": exc.code, "message": exc.message, "details": {}}},
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -73,13 +83,16 @@ def create_app() -> FastAPI:
         return {"status": "ok", "service": "entropy-topsis-calculator", "version": VERSION}
 
     app.include_router(calculation_router)
+    app.include_router(auth_router)
+    app.include_router(questionnaire_router)
+    app.include_router(public_questionnaire_router)
     _mount_frontend(app)
     return app
 
 
 def _mount_frontend(app: FastAPI) -> None:
     """Jika build frontend ada (frontend/dist), sajikan dari server yang sama → cukup satu proses."""
-    default = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    default = Path(__file__).resolve().parents[1] / "frontend" / "dist"
     dist = Path(os.getenv("FRONTEND_DIST", str(default)))
     index = dist / "index.html"
     if not index.is_file():

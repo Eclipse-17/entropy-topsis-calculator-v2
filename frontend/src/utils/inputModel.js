@@ -20,7 +20,13 @@ export function createForm({ datasetName = '', alternatives, criteria, values, s
     sources,
     preview,
     alternatives: alts.map((name) => ({ id: uid(), name })),
-    criteria: crits.map((c) => ({ id: uid(), name: c.name, type: c.type })),
+    criteria: crits.map((c) => ({
+      id: uid(),
+      name: c.name,
+      type: c.type,
+      inputType: c.inputType ?? 'number',
+      enabled: c.enabled ?? true,
+    })),
     values: values ?? alts.map(() => crits.map(() => '')),
   };
 }
@@ -59,7 +65,7 @@ export function addCriterion(form) {
   const n = form.criteria.length + 1;
   return {
     ...form,
-    criteria: [...form.criteria, { id: uid(), name: `Kriteria ${n}`, type: 'benefit' }],
+    criteria: [...form.criteria, { id: uid(), name: `Kriteria ${n}`, type: 'benefit', inputType: 'number', enabled: true }],
     values: form.values.map((row) => [...row, '']),
   };
 }
@@ -75,12 +81,16 @@ export function removeCriterion(form, index) {
 
 /** Payload untuk POST /api/v1/calculate. Sel kosong → null agar backend menandainya. */
 export function buildPayload(form) {
+  const calculationColumns = form.criteria
+    .map((criterion, index) => ({ criterion, index }))
+    .filter(({ criterion }) => criterion.enabled !== false && criterion.inputType !== 'text');
   return {
     dataset_name: form.datasetName.trim() || 'Dataset Tanpa Nama',
     alternatives: form.alternatives.map((a) => a.name.trim()),
-    criteria: form.criteria.map((c) => ({ name: c.name.trim(), type: c.type })),
+    criteria: calculationColumns.map(({ criterion }) => ({ name: criterion.name.trim(), type: criterion.type })),
     matrix: form.values.map((row) =>
-      row.map((raw) => {
+      calculationColumns.map(({ index }) => {
+        const raw = row[index];
         const s = String(raw).trim();
         if (s === '') return null;
         const n = Number(s);
@@ -99,10 +109,12 @@ export function validateForm(form) {
   const cells = new Set();
   const live = { messages: [], cells: new Set() };
   const m = form.alternatives.length;
-  const n = form.criteria.length;
+  const calculationColumns = form.criteria
+    .map((criterion, index) => ({ criterion, index }))
+    .filter(({ criterion }) => criterion.enabled !== false && criterion.inputType !== 'text');
 
   if (m < MIN_ALTERNATIVES) messages.push('Jumlah alternatif harus lebih dari satu (minimal 2).');
-  if (n < MIN_CRITERIA) messages.push('Tambahkan minimal satu kriteria.');
+  if (calculationColumns.length < MIN_CRITERIA) messages.push('Aktifkan minimal satu kriteria numerik untuk perhitungan.');
 
   const checkNames = (items, label) => {
     const seen = new Set();
@@ -120,7 +132,8 @@ export function validateForm(form) {
   const invalid = [];
   const negative = [];
   form.values.forEach((row, r) =>
-    row.forEach((raw, c) => {
+    calculationColumns.forEach(({ index: c }) => {
+      const raw = row[c];
       const s = String(raw).trim();
       if (s === '') empty.push([r, c]);
       else if (!Number.isFinite(Number(s))) invalid.push([r, c]);
@@ -148,7 +161,7 @@ export function validateForm(form) {
   }
 
   if (!empty.length && !invalid.length && !negative.length && m > 0) {
-    for (let c = 0; c < n; c += 1) {
+    for (const { index: c } of calculationColumns) {
       if (form.values.every((row) => Number(row[c]) === 0)) {
         messages.push(`Kriteria "${form.criteria[c].name}" bernilai nol pada semua alternatif. Isi minimal satu nilai > 0 atau hapus kriteria ini.`);
         form.values.forEach((_, r) => cells.add(`${r}:${c}`));

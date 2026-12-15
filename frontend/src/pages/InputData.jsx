@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { ErrorBanner, WarningBanner } from '../components/Notices';
 import { useCalculation } from '../context/CalculationContext';
-import { importUrl } from '../services/api';
+import { getQuestionnaireMatrix, importUrl } from '../services/api';
 import { MIN_ALTERNATIVES, MIN_CRITERIA } from '../utils/inputModel';
 import { panel, primaryBtn, secondaryBtn, theadRow, typeBadge } from '../utils/styles';
 
@@ -15,17 +15,45 @@ const ICON_BTN = 'shrink-0 inline-flex items-center justify-center w-6 h-6 round
 
 export default function InputData() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const questionnaireId = searchParams.get('questionnaireId');
   const { form, actions, validation, attempted, error, loading, runCalculation, clearError } = useCalculation();
   const fileRef = useRef(null);
+  const [questionnaireState, setQuestionnaireState] = useState({ loading: false, error: null, responseCount: 0 });
   const [importState, setImportState] = useState({ busy: false, error: null, warnings: [] });
   const [urlState, setUrlState] = useState({ busy: false, url: '', alternativeCol: '', headerRow: '1', error: null, warnings: [], preview: null });
 
   const serverCells = useMemo(() => {
     const set = new Set();
-    (error?.details?.cells ?? []).forEach(({ row, col }) => set.add(`${row}:${col}`));
+    const calculationColumns = form.criteria
+      .map((criterion, index) => ({ criterion, index }))
+      .filter(({ criterion }) => criterion.enabled !== false && criterion.inputType !== 'text');
+    (error?.details?.cells ?? []).forEach(({ row, col }) => {
+      const inputColumn = calculationColumns[col]?.index;
+      if (inputColumn !== undefined) set.add(`${row}:${inputColumn}`);
+    });
     return set;
-  }, [error]);
+  }, [error, form.criteria]);
   const badCells = attempted ? new Set([...validation.cells, ...serverCells]) : new Set([...validation.live.cells, ...serverCells]);
+
+  useEffect(() => {
+    if (!questionnaireId) {
+      setQuestionnaireState({ loading: false, error: null, responseCount: 0 });
+      return;
+    }
+    let active = true;
+    setQuestionnaireState({ loading: true, error: null, responseCount: 0 });
+    getQuestionnaireMatrix(questionnaireId)
+      .then((data) => {
+        if (!active) return;
+        actions.loadQuestionnaireMatrix(data);
+        setQuestionnaireState({ loading: false, error: null, responseCount: data.response_count });
+      })
+      .catch((requestError) => {
+        if (active) setQuestionnaireState({ loading: false, error: requestError.message, responseCount: 0 });
+      });
+    return () => { active = false; };
+  }, [questionnaireId, actions]);
 
   // Pesan: galat server/klien setelah menekan Hitung; kalau belum, hanya pesan "live" (nilai negatif).
   let banner = null;
@@ -35,6 +63,11 @@ export default function InputData() {
   else if (attempted && !validation.ok) banner = <ErrorBanner messages={validation.messages} title="Data belum dapat dihitung" />;
 
   async function onCalculate() {
+    const activeTextCriteria = form.criteria.filter((criterion) => criterion.inputType === 'text' && criterion.enabled !== false);
+    if (activeTextCriteria.length > 0) {
+      const names = activeTextCriteria.map((criterion) => `"${criterion.name}"`).join(', ');
+      if (!window.confirm(`Kriteria teks ${names} tidak dapat dihitung dan akan dikecualikan dari perhitungan. Lanjutkan?`)) return;
+    }
     const ok = await runCalculation();
     if (ok) navigate('/entropy');
   }
@@ -86,6 +119,11 @@ export default function InputData() {
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Kelola alternatif, kriteria Benefit/Cost, dan nilai numerik sebelum menjalankan perhitungan Entropy &amp; TOPSIS.
           </p>
+          {questionnaireId && (
+            <p className="mt-2 text-body-sm text-cyan-accent">
+              Matriks dari kuesioner · {questionnaireState.responseCount} respons · <Link to="/questionnaires" className="underline">Kembali ke Kuesioner</Link>
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-gutter-sm">
           <button type="button" onClick={actions.loadSample} className={`${secondaryBtn} hover:border-cyan-accent`}>
@@ -141,6 +179,8 @@ export default function InputData() {
 
       {/* Banner validasi / galat */}
       {banner}
+      {questionnaireState.loading && <p role="status" className="text-cyan-accent">Memuat respons kuesioner…</p>}
+      {questionnaireState.error && <ErrorBanner messages={questionnaireState.error} title="Data kuesioner tidak dapat dimuat" />}
       {importState.error && <ErrorBanner messages={importState.error} title="Impor gagal" onDismiss={() => setImportState((s) => ({ ...s, error: null }))} />}
       {importState.warnings.length > 0 && (
         <WarningBanner>
@@ -279,6 +319,16 @@ export default function InputData() {
                           <Icon name="close" className="text-body-md" />
                         </button>
                       </div>
+                      <label className="inline-flex items-center gap-1.5 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        <input
+                          type="checkbox"
+                          checked={c.enabled !== false}
+                          onChange={(e) => actions.setCriterionEnabled(j, e.target.checked)}
+                          aria-label={`Sertakan kriteria ${c.name} dalam perhitungan`}
+                          className="rounded border-light-outline-variant text-cyan-accent focus:ring-cyan-accent"
+                        />
+                        {c.inputType === 'text' ? 'Aktif (tetap dikecualikan)' : 'Sertakan dalam perhitungan'}
+                      </label>
                       <select
                         value={c.type}
                         onChange={(e) => actions.setCriterionType(j, e.target.value)}
@@ -320,15 +370,15 @@ export default function InputData() {
                   {form.criteria.map((c, j) => (
                     <td key={c.id} className="px-gutter-md py-2">
                       <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        inputMode="decimal"
+                        type={c.inputType === 'text' ? 'text' : 'number'}
+                        step={c.inputType === 'text' ? undefined : 'any'}
+                        min={c.inputType === 'text' ? undefined : '0'}
+                        inputMode={c.inputType === 'text' ? 'text' : 'decimal'}
                         value={form.values[i]?.[j] ?? ''}
                         onChange={(e) => actions.setValue(i, j, e.target.value)}
                         aria-label={`${a.name || `A${i + 1}`} ${c.name || `C${j + 1}`}`}
                         aria-invalid={badCells.has(`${i}:${j}`) || undefined}
-                        className={`${CELL_BASE} ${badCells.has(`${i}:${j}`) ? CELL_BAD : CELL_OK}`}
+                        className={`${CELL_BASE} ${c.inputType === 'text' ? 'text-left' : ''} ${c.enabled === false ? 'opacity-50' : ''} ${badCells.has(`${i}:${j}`) ? CELL_BAD : CELL_OK}`}
                       />
                     </td>
                   ))}

@@ -58,6 +58,8 @@ export function CalculationProvider({ children }) {
         updateForm((f) => ({ ...f, criteria: f.criteria.map((c, k) => (k === j ? { ...c, name: v } : c)) })),
       setCriterionType: (j, type) =>
         updateForm((f) => ({ ...f, criteria: f.criteria.map((c, k) => (k === j ? { ...c, type } : c)) })),
+      setCriterionEnabled: (j, enabled) =>
+        updateForm((f) => ({ ...f, criteria: f.criteria.map((c, k) => (k === j ? { ...c, enabled } : c)) })),
       setValue: (i, j, v) =>
         updateForm((f) => ({ ...f, values: f.values.map((row, r) => (r === i ? row.map((x, c) => (c === j ? v : x)) : row)) })),
       addAlternative: () => updateForm(addAlternative),
@@ -75,6 +77,23 @@ export function CalculationProvider({ children }) {
         setResult(null);
         setResultPayload(null);
         updateForm(createForm());
+      },
+      loadQuestionnaireMatrix: (data) => {
+        setAttempted(false);
+        setError(null);
+        setResult(null);
+        setResultPayload(null);
+        updateForm(createForm({
+          datasetName: data.dataset_name,
+          alternatives: data.alternatives,
+          criteria: data.criteria.map((criterion) => ({
+            name: criterion.name,
+            type: criterion.type,
+            inputType: criterion.input_type,
+            enabled: criterion.enabled,
+          })),
+          values: data.matrix.map((row) => row.map((value) => String(value ?? ''))),
+        }));
       },
       importFromFile: async (file) => {
         const data = await api.importFile(file);

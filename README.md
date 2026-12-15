@@ -1,62 +1,97 @@
 # Entropy-TOPSIS Calculator
 
-Kalkulator Entropy-TOPSIS umum: pengguna memasukkan alternatif, kriteria, jenis kriteria (Benefit/Cost), dan matriks keputusan sendiri.
-Backend FastAPI menghitung seluruh tahapan; frontend React (desain Stitch) menampilkannya.
+Aplikasi kalkulator Entropy-TOPSIS: frontend React dan API FastAPI berjalan bersama dalam satu server.
 
-```
-backend/   FastAPI + NumPy + Pandas + Pydantic (+ ReportLab, OpenPyXL)
-frontend/  React + Vite + Tailwind (port dari HTML Stitch, desain dipertahankan)
+## Struktur
+
+```text
+app/          API, validasi, dan layanan perhitungan
+frontend/     Sumber aplikasi React dan hasil build untuk disajikan oleh API
+tests/        Pengujian backend
+main.py       Entry point untuk menjalankan seluruh aplikasi
+requirements.txt
 ```
 
-## Menjalankan backend
-```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+## Jalankan aplikasi
+
+Pasang dependensi Python satu kali:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env                                  # sesuaikan CORS_ORIGINS bila perlu
-python -m uvicorn app.main:app --reload --port 8000
 ```
-Swagger UI: http://localhost:8000/docs · Health: `GET /api/health`
 
-## Menjalankan frontend
-```bash
+Build frontend satu kali (atau ulangi setelah mengubah frontend):
+
+```powershell
 cd frontend
-npm install
-cp .env.example .env.local        # VITE_API_BASE_URL=http://localhost:8000
-npm run dev                       # http://localhost:5173
+npm ci
+npm run build
+cd ..
 ```
-Alamat backend hanya dibaca dari `VITE_API_BASE_URL` (file `src/services/api.js`). Untuk produksi: `VITE_API_BASE_URL=https://api-anda npm run build`.
-Backend produksi: isi `CORS_ORIGINS` dengan domain frontend. `vercel.json` sudah menyertakan rewrite SPA.
 
-## Endpoint
+Setelah itu jalankan seluruh aplikasi dari root dengan satu perintah:
+
+```powershell
+python main.py
+```
+
+Buka http://localhost:8000. Halaman web, API, dan dokumentasi API (`/docs`) dilayani oleh proses yang sama. Port dan host dapat diatur dengan environment variable `PORT` dan `HOST`.
+
+## Akun pengguna
+
+Halaman login menyediakan pendaftaran akun dengan nama, email, dan kata sandi minimal 8 karakter. Kata sandi disimpan sebagai hash PBKDF2; sesi menggunakan cookie `HttpOnly`. Di komputer lokal, setiap akun disimpan sebagai file JSON terpisah di `.data/users/` (folder ini tidak masuk Git).
+
+Kuesioner dan respons juga disimpan sebagai file JSON privat yang terpisah. Di komputer lokal, data kuesioner berada di `.data/questionnaires/`.
+
+Untuk penyimpanan persisten di Vercel tanpa SQL:
+
+1. Buat **private Vercel Blob store** dari tab **Storage** proyek Vercel dan hubungkan ke proyek.
+2. Tambahkan environment variable `AUTH_SECRET` berisi nilai acak minimal 32 karakter. Contoh untuk membuatnya:
+   ```powershell
+   python -c "import secrets; print(secrets.token_urlsafe(48))"
+   ```
+3. Deploy ulang. Aplikasi otomatis memakai Blob dan menyimpan akun, definisi kuesioner, serta setiap respons sebagai JSON privat. Jangan gunakan public Blob store untuk data pengguna.
+4. Di pengaturan proyek Vercel, pastikan **Root Directory** adalah root repository (`.`), bukan `frontend`. Root memiliki `main.py` (FastAPI) yang menangani halaman web sekaligus semua endpoint `/api/*`; menjadikan frontend sebagai root akan mengirim request POST ke static hosting dan menghasilkan HTTP 405.
+
+Saat pengembangan lokal, `AUTH_STORAGE_BACKEND=auto` menggunakan file JSON lokal kecuali Blob telah dihubungkan. API perhitungan juga meminta sesi login yang valid.
+
+## Pengembangan frontend
+
+Untuk mengubah frontend, jalankan Vite dalam mode development secara terpisah:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Mode ini hanya untuk pengembangan. Jalankan backend dari root dengan `python main.py` bila perlu mengakses API.
+
+## Endpoint API
+
 | Method | Path | Fungsi |
 |---|---|---|
-| GET | `/api/health` | status backend |
-| POST | `/api/v1/calculate` | validasi + Entropy + TOPSIS, seluruh tahapan dalam JSON |
-| POST | `/api/v1/export/pdf` | laporan PDF (semua tahapan + ranking) |
-| POST | `/api/v1/export/excel` | Excel 5 sheet (Ringkasan, Data Input, Entropy, TOPSIS, Ranking) |
-| POST | `/api/v1/import` | baca CSV/XLSX → data formulir |
-| POST | `/api/v1/import-url` | ambil pratinjau CSV/Google Sheets publik dan ubah menjadi matriks |
+| GET | `/api/health` | Status layanan |
+| POST | `/api/auth/register` | Membuat akun baru |
+| POST | `/api/auth/login` | Masuk dan membuat sesi |
+| POST | `/api/auth/logout` | Mengakhiri sesi |
+| GET | `/api/questionnaires` | Daftar kuesioner milik pengguna saat ini |
+| POST | `/api/questionnaires` | Membuat kuesioner |
+| GET | `/api/questionnaires/{id}/input-matrix` | Membaca respons sebagai matriks (pemilik; minimal 2 respons) |
+| GET | `/api/public/questionnaires/{id}` | Membaca formulir kuesioner publik |
+| POST | `/api/public/questionnaires/{id}/responses` | Mengirim jawaban tanpa akun |
+| POST | `/api/v1/calculate` | Menghitung Entropy dan TOPSIS |
+| POST | `/api/v1/export/pdf` | Mengekspor laporan PDF |
+| POST | `/api/v1/export/excel` | Mengekspor hasil ke Excel |
+| POST | `/api/v1/import` | Membaca CSV/XLSX |
+| POST | `/api/v1/import-url` | Mengimpor CSV/Google Sheets publik |
 
-Contoh body `/calculate`:
-```json
-{"dataset_name":"Contoh","alternatives":["A1","A2","A3"],
- "criteria":[{"name":"C1","type":"benefit"},{"name":"C2","type":"cost"},{"name":"C3","type":"benefit"}],
- "matrix":[[7,9,9],[8,7,8],[9,6,7]]}
-```
-Galat selalu berformat `{"error":{"code","message","details"}}` (HTTP 422); `details.cells` menandai sel bermasalah.
-Format impor: baris 1 = nama kriteria; baris 2 (opsional) diawali `Jenis`/`Tipe` berisi Benefit/Cost; baris berikutnya = nama alternatif + nilai.
+Tautan publik berbentuk `/survey/{id}`. Setiap kiriman menjadi satu alternatif, termasuk jika beberapa responden memakai nama laptop yang sama. Pertanyaan teks tetap ditampilkan dalam matriks tetapi dikecualikan dari kalkulasi; pertanyaan angka dan pilihan bernilai dapat dihitung setelah tersedia minimal dua respons. Ukuran matriks mengikuti `MAX_ALTERNATIVES` (default 200) dan `MAX_CRITERIA` (default 50); batas ini dapat diatur melalui environment variable.
 
 ## Pengujian
-```bash
-cd backend && pytest -q        # 68 pengujian
-```
-Mencakup: 3×3 vs perhitungan manual, kasus 2×2 yang dihitung tangan, Benefit/Cost, nilai nol, input kosong, negatif, kolom nol,
-bobot tidak dapat dinormalisasi, penyebut Vi nol, pembanding independen berbasis `math` murni, API, CORS, ekspor, impor.
 
-## Asumsi metodologis (mohon dikonfirmasi)
-1. **Entropy memakai nilai mentah** tanpa transformasi Cost/Benefit; jenis kriteria hanya dipakai di TOPSIS (A⁺/A⁻), sesuai dokumen.
-2. TOPSIS menormalisasi `xij` asli (norma Euclidean kolom), bukan `pij`.
-3. Nilai **0 diperbolehkan** (0·ln0 = 0); negatif ditolak; kolom semua nol ditolak. (Mockup Stitch menyebut "> 0": diubah mengikuti dokumen.)
-4. m = 1 ditolak. Σdj ≤ 1e-12 → `WEIGHTS_NOT_NORMALIZABLE`. Galat pembulatan ej di luar [0,1] sebesar ≤ 1e-9 dipotong ke [0,1].
-5. Vi sama (toleransi float) → peringkat seri (1,2,2,4).
+```powershell
+pytest -q
+```
